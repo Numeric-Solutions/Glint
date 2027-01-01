@@ -2,9 +2,9 @@
 
 Status: design stage. This document is for the owner to review before any library code is written. Items marked **TBD** are not decided.
 
-Glint is a planned open-source toolkit for interactive, publication-quality plots. The source is MIT-licensed. The implementation language is C++20. The planned screen renderer is Qt 6.12's QCanvasPainter. Other languages reach Glint through a plain C API.
+Glint is a planned open-source toolkit for interactive, publication-quality plots. The source is MIT-licensed. The implementation language is C++20. The planned screen path is Glint's own drawing layer on NanoVG, hosted in a Qt 6.12 Widgets window on Linux first. Julia and Python are equally primary. Other languages reach Glint through a plain C API.
 
-This design is based on the owner's notes and on decisions already made with him. It does not invent performance numbers for Igor Pro, JMP, Makie, or any other existing tool. Where those tools are mentioned, the wording follows the owner's own experience.
+This design is based on the owner's notes and on decisions made with him, including his answers of 1 January 2027 to the first list of open questions. It does not invent performance numbers for Igor Pro, JMP, Makie, NanoVG, or any other existing tool. Where those tools are mentioned, the wording follows the owner's own experience, or a cited public source.
 
 ## 1. Goal
 
@@ -18,10 +18,10 @@ He also likes the plots in nanovna-saver-cpp. He called them the best he has see
 
 The toolkit should combine:
 
-- Igor Pro's publication-quality, fast plotting of signals and images, and Igor's waves.
+- Igor Pro's publication-quality, fast plotting of signals and images, and Igor's waves. Arbitrary Igor-style plots are the priority.
 - JMP's linked interactive exploration: select in a plot, a legend, or a table, and see the selection everywhere.
 
-It should be usable from C++, from Julia (the primary language), from Python, and from real-time data acquisition.
+It should be usable from C++, from Julia, from Python, and from real-time data acquisition. Julia and Python are equally primary, so the project can attract contributors from both.
 
 Speed is the top requirement. The owner was direct: startup must be fast, and using the tools must feel fast. "You can't get into a good flow-state with slow tools."
 
@@ -34,13 +34,14 @@ Planned pieces:
 | Piece | Role |
 | --- | --- |
 | Core library | Waves, units, tables, selection, later plots. No window required for the data model. |
-| Screen renderer | Draws plots with QCanvasPainter on the GPU. |
-| Vector export | PDF and SVG for publication, with the same look as the screen. |
-| C API | A shared library with a stable plain C interface. |
-| Viewer app | Opens plots from HDF5 experiment files, or from a live local connection (for example from Julia). |
-| Table tool | Maybe. A data-table viewer and editor. **TBD** whether this is its own app or a window inside the viewer. |
+| Screen renderer | Glint's own drawing layer on NanoVG, on the GPU. |
+| Export | PNG, JPEG, GIF, PDF, SVG, and other formats, with the same look as the screen. |
+| C API | A shared library with a stable plain C interface. The first C API is data-only. |
+| Viewer app | Opens plots from HDF5 experiment files, or from a live local connection. The data table is a window inside the viewer. |
 
-Julia code stays in Julia. Glint plots. The owner wants either a direct call from Julia, or an HDF5 file that a compiled Glint tool opens.
+Code stays in the user's language. Glint plots. The owner wants either a direct call from Julia or Python, or an HDF5 file that a compiled Glint tool opens.
+
+How waves and tables fit together is not fully settled. See section 17, concept A. Arbitrary Igor-style plots of waves are the priority.
 
 ## 3. Speed
 
@@ -62,26 +63,28 @@ Why this matches drawing every point: a pixel column can only show a vertical sp
 
 When a column holds zero, one, or two points, draw those points. Do not invent a summary.
 
-Scatter plots are different. Two points can share a column and still both need to be seen, if they are far apart in y and the marker matters. For scatter, the first version draws every point while the count is modest, and switches to a documented density or binning method when it is not. The exact scatter rule is **TBD**, and it needs a visual test, not only a speed test.
+Scatter plots are different. Two points can share a column and still both need to be seen, if they are far apart in y and the marker matters. The owner accepted a density view for scatter when zoomed out. Zooming in returns to drawing every point. The exact density rule, and the point count at which it starts, are **TBD**. That rule needs a visual test, not only a speed test.
 
 Cached levels: for a long wave, also store min/max summaries at coarser steps (for example every 2, 4, 8, ... samples). Zoomed out, the renderer reads a coarse level. Zoomed in, it reads a finer level or the raw samples. Building those summaries is a one-time or incremental cost, not a per-frame cost.
 
 ### 3.3 Proposed budgets
 
-These numbers are proposals for the owner to accept or change. They are not measurements of Glint, and they are not measurements of Igor, JMP, or Makie. Glint does not exist yet.
+These numbers are proposals. The owner named the reference machine. He did not separately confirm each number. They are not measurements of Glint, and they are not measurements of Igor, JMP, or Makie. Glint does not exist yet.
 
-A **benchmark** is a small program that times one operation and fails if the time is over the budget. Benchmarks run in CI (the automatic build on GitHub) on a named machine class, so a later change cannot quietly make Glint slow.
+A **benchmark** is a small program that times one operation and fails if the time is over the budget.
 
-Reference machine for the budgets: **TBD**. Until that is named, CI records timings and fails only on gross regressions (for example more than 2× a stored baseline). Once the owner names the machine, the budgets below become hard limits.
+Reference machine for absolute budgets: the owner's XPS desktop, i9-14900K, RTX 4070, Linux Mint. Absolute budgets run there as a self-hosted runner, only on manual trigger or on trusted branches, never on fork pull requests.
+
+GitHub-hosted CI cannot use that machine, and it has no GPU budget to enforce. For non-GPU work, GitHub-hosted CI runs relative regression checks: compare the timing with the base commit, and fail when the new code is noticeably slower. The exact "noticeably slower" threshold is **TBD**.
 
 | Budget | Proposed limit | How it is measured |
 | --- | --- | --- |
-| Cold start to first plot | 300 ms | Start the viewer process with a small saved plot (about 1 000 points, one trace). Stop the clock when the first frame that contains the plot has been presented. "Cold" means the process was not already running. OS file cache may be warm; the benchmark records that. |
-| Warm interaction frame | 8 ms of Glint work, and the frame still presented within 16.7 ms | Pan or zoom a plot of 8 traces × 1 000 000 points on a 1920×1080 plot area. Time the data prep plus draw submission. 16.7 ms is one frame at 60 Hz. |
-| Same, heavier overlay | 16 ms of Glint work | 24 traces × 1 000 000 points, same area, pan and zoom. |
+| Cold start to first plot | 300 ms | Start the viewer process with a small saved plot (about 1 000 points, one trace). Stop the clock when the first frame that contains the plot has been presented. "Cold" means the process was not already running. OS file cache may be warm; the benchmark records that. |
+| Warm interaction frame | 8 ms of Glint work, and the frame still presented within 16.7 ms | Pan or zoom a plot of 8 traces × 1 000 000 points on a 1920×1080 plot area. Time the data prep plus draw submission. 16.7 ms is one frame at 60 Hz. |
+| Same, heavier overlay | 16 ms of Glint work | 24 traces × 1 000 000 points, same area, pan and zoom. |
 | Hover | 4 ms | Move the pointer; find the nearest point or trace and update the readout. |
-| Linked selection | 16 ms | Lasso about 10 000 points; update selection and refresh every open view of that table (two plots and one table, in the benchmark). |
-| Live append | 1 000 000 samples/s sustained into the ring buffer, plot still interactive | A producer thread appends; the plot shows the latest window. Count dropped samples. The budget is zero drops at that rate on the reference machine. |
+| Linked selection | 16 ms | Lasso about 10 000 points; update selection and refresh every open view of that data (two plots and one table, in the benchmark). |
+| Live append | 1 000 000 samples/s sustained into the ring buffer, plot still interactive | A producer thread appends; the plot shows the latest window. Count dropped samples. The budget is zero drops at that rate on the reference machine. |
 | Live plot update | same frame budget as warm interaction | While appending, pan and zoom still meet the frame budget. |
 
 "Cold start" includes process start, loading the libraries Glint needs, and the first plot. It does not include installing Glint.
@@ -99,13 +102,15 @@ If a budget is missed, the fix is faster code or an explicit owner decision to c
 
 The data model comes first. Plots, tables, the C API, and HDF5 files all sit on it. If the model is wrong, every later piece inherits the mistake.
 
+Arbitrary Igor-style plots of waves are the priority. A plot of waves must not require a table. How tables sit beside waves is concept A in section 17.
+
 ### 4.1 Wave
 
 A **wave** is Igor's name for the standard array. Glint uses the same word.
 
 A wave holds:
 
-- A 1-D or 2-D array of numbers. The element type is **TBD**; the default proposal is IEEE 64-bit float (`double`), with other types added only when a use case needs them.
+- A 1-D or 2-D array of numbers. The first element type is IEEE 64-bit float (`double`). Other normal C and C++ numeric types, including integers, come later.
 - An optional name.
 - An optional note (free text).
 - Optional units for the values, and optional units for the x axis. See section 5.
@@ -124,9 +129,11 @@ Access, as in Igor:
 
 2-D waves are in the model from the start, because images and heat maps need them. The first plots can ignore 2-D until that milestone.
 
+Waves of different lengths can share an x-scaling range. In Igor, a 10 000-point scan and a 50-point scan over the same distance overlay with no extra user work. Glint keeps that.
+
 ### 4.2 Table
 
-A **table** is a set of columns. Each column is a wave. Rows line up across columns: row `i` is index `i` in every column. That is the JMP picture, and it is what linked selection needs.
+A **table**, in the JMP sense, is a set of columns of equal length. Each column is a wave. Rows line up: row `i` is index `i` in every column. That is what row-based linked selection needs.
 
 Each row has state, stored on the table, not copied into every plot:
 
@@ -136,25 +143,31 @@ Each row has state, stored on the table, not copied into every plot:
 - marker
 - color
 
-Hidden means "do not draw this row." Excluded means "leave this row out of fits and statistics," even if it is still drawn. The exact drawing of excluded rows is **TBD** (JMP users will have an expectation here; the owner should say what he wants).
+The owner chose JMP's meaning, and the two flags are independent:
 
-A wave can exist without a table. A table is how several waves share row identity.
+- **Excluded** removes the row from statistics and calculations.
+- **Hidden** removes the row from plots.
+- A row can be excluded, hidden, both, or neither.
+
+A wave can exist without a table. Whether a table is only this equal-length group, or also an Igor-style side-by-side view of unequal-length waves, is concept A in section 17.
 
 ### 4.3 Selection
 
-There is one shared **selection** model. A selection is a set of rows (or, for a lone wave, a set of indices).
+There is one shared **selection** model.
 
-Selecting in any plot, legend, or table updates that shared model. Every other open view of the same data highlights the selected rows and mutes the rest. The owner described this as insanely powerful, and as the thing that let him understand confusing data quickly.
+For data that live in an equal-length table, a selection is a set of rows. Selecting in any plot, legend, or table updates that shared model. Every other open view of the same data highlights the selected rows and mutes the rest. The owner described this as insanely powerful, and as the thing that let him understand confusing data quickly.
 
 Mute means the unselected points stay visible but quieter (lower opacity or a gray). The exact mute style is **TBD**.
 
 Selection can be replaced, added to, or subtracted from. The modifier keys are **TBD**.
 
+A second kind of link, by x-range, is a proposal in concept A. It is not decided.
+
 ### 4.4 Where markers and colors live
 
-The owner was unsure. In JMP, once he got used to it, markers and colors were attached to rows of the data table. He could open the table, select rows, and see those rows highlighted in every plot. He could hide a row or change its marker or color, and that helped when the data were confusing. He asked whether Glint should copy this.
+The owner accepted this rule.
 
-**Recommendation:** put per-row marker, color, hidden, and excluded on the table row, as JMP does. Put per-trace style (the color and marker used when a row has no override) on the trace.
+Per-row marker, color, hidden, and excluded live on the table row, as JMP does. Per-trace style (the color and marker used when a row has no override) lives on the trace.
 
 Why:
 
@@ -163,8 +176,6 @@ Why:
 - Igor-style overlays still work: a trace can have its own default color, line, and marker. A row override wins only when that row sets one.
 
 A plot that is not tied to a table (a single wave, Igor-style) uses the trace style only.
-
-This recommendation is for the owner to accept or reject. It is not implemented yet.
 
 ## 5. Units
 
@@ -194,15 +205,18 @@ Unknown prefixes and unknown unit names are errors. The allowed prefix list and 
 
 Glint does not try to be a full units system with every named derived unit in science. It knows dimensions, scale, and a short list of names. More names can be added later without changing the representation.
 
+How units cross the C API is concept D in section 17.
+
 ## 6. Plots
 
 ### 6.1 First plot type
 
-The first plot is XY: line, scatter, or both. It must support Igor-style overlays:
+The first plot is XY: line, scatter, or both. Arbitrary Igor-style plots of waves are the priority. The first XY plot must support Igor-style overlays:
 
 - Dozens of traces on one plot.
 - Move a trace to another axis.
 - Per-trace x and y scale, and per-trace x and y offset.
+- Waves of different lengths on the same x range, with no extra user work.
 
 The owner said that in Igor it is easy to plot dozens of waves on the same plot, move traces to the other axis, scale them, and add offsets. He wants that.
 
@@ -229,6 +243,8 @@ The first XY milestone needs pan, zoom, and readable automatic ticks. The full a
 - Double-click the body of the legend to configure it: which traces appear, what the trace symbol looks like, what the legend marker looks like.
 - **Compound legends:** color represents one table column, marker represents another. The owner coined that name for a JMP feature he found very useful.
 
+The owner noted that movable, configurable legends and other custom features favor owning the drawing layer.
+
 ### 6.4 Drawing layer
 
 A later milestone adds an annotation layer: lines, arrows, boxes, and text. The owner called Igor the gold standard here.
@@ -245,17 +261,20 @@ The drawn objects should look clean. Exact default styles are **TBD**.
 
 After the XY path is solid: complex plots, Smith charts, polar plots, box plots, histograms, 2-D images, contours, heat maps, and a scatter-plot matrix (every column versus every other column). The owner listed these. Order among them is **TBD**.
 
-### 6.6 QCanvasPainter limits that affect plot look
+### 6.6 NanoVG limits that affect plot look
 
-Qt's documentation for QCanvasPainter in 6.12 states, among other limits:
+NanoVG is a small GPU vector drawing library. Its public header describes OpenGL backends, path fill and stroke, rectangular scissor clipping, and TrueType text through a glyph atlas.
 
-- Strokes are solid. Dashed and dotted lines are not supported by the painter.
-- Clipping is rectangular. Clipping to an arbitrary path is not supported.
-- There is no CPU (software) backend. Drawing goes through the GPU.
+Facts that matter for plots, from NanoVG's own header and from the author's public replies:
 
-Publication plots often use dashed traces. Glint will need its own dashed-line drawing (short segments along the path) unless Qt adds dashes later. That work belongs with the first serious XY styling, and it needs a visual check.
+- Strokes in the public API are solid. The author has stated that NanoVG does not support drawing dashed lines. Publication plots often use dashed traces. Glint will draw dashes itself, as short segments along the path, unless a later review picks another method. That work belongs with the first serious XY styling, and it needs a visual check.
+- Clipping in the public API is a scissor rectangle, which may be transformed. Clipping to an arbitrary path is not part of that API.
+- Text fill in the public API is a solid color. The header documents font size, letter spacing, alignment, and a blur used for simple effects. It does not document complex text shaping.
+- NanoVG's usual backends draw with OpenGL. There is no software fallback in this plan. The owner accepted GPU-only drawing.
 
-A machine with no usable GPU is a real constraint. Fallback behavior is **TBD**. See open questions.
+Which NanoVG sources Glint vendors (the original project, a maintained fork, or a copy Glint maintains) is **TBD**.
+
+A machine with no usable GPU will not run the screen path. That is accepted.
 
 ## 7. Interactivity
 
@@ -264,7 +283,7 @@ JMP-style interaction, as the owner described it:
 - Lasso select and box select on a plot.
 - Legend selection: click a legend item; unselected traces mute; if a table is open, the matching rows highlight.
 - Linked brushing: a selection in one plot appears in every other open plot of the same data, and in the table.
-- A data-table viewer and editor. The owner said Igor's table can inspect and change data, but is not as polished as JMP's, and that selecting rows in the table and seeing them in the plots is very convenient. He is not sure how far to take the JMP table analogy. The first table milestone is: view the data, select rows, edit a cell, and see selection linked to plots. A richer table (formulas, column roles, and so on) is **TBD**.
+- A data-table viewer and editor, as a window inside the viewer, so plot and table stay tightly integrated. The owner said Igor's table can inspect and change data, but is not as polished as JMP's, and that selecting rows in the table and seeing them in the plots is very convenient. The first table milestone is: view the data, select rows, edit a cell, and see selection linked to plots. A richer table (formulas, column roles, and so on) is **TBD**.
 
 Pan and zoom should feel like the easy pan and zoom the owner already likes. The exact mouse bindings are **TBD**.
 
@@ -278,10 +297,12 @@ Pan and zoom should feel like the easy pan and zoom the owner already likes. The
               ^
      +--------+--------+
      |        |        |
-   Plot A   Plot B   Legend / table view
+   Plot A   Plot B   Legend / table window
 ```
 
 Any view can change the selection. All views read it. No view keeps a private copy that can drift.
+
+This picture is the JMP-style row link. Concept A may add a second link by x-range, so waves of different lengths can still brush together.
 
 ## 9. Real-time data
 
@@ -297,30 +318,43 @@ Plan:
 
 This milestone comes after a static XY plot can already pan and zoom inside the frame budget. A live plot that cannot pan quickly is not useful.
 
-## 10. Rendering and publication export
+## 10. Rendering and export
 
 ### 10.1 Screen
 
-The screen path uses QCanvasPainter, through `QCanvasPainterWidget` unless a later review picks another Qt host. QCanvasPainter is Qt's GPU 2-D painter. It was a technology preview in Qt 6.11. Qt 6.12, released 30 September 2026 as a long-term-support release, moved the core Canvas Painter API out of technology preview. The owner asked for QCanvasPainter specifically, and he likes the look of the plots he already has that use it.
+Glint does not use Qt Canvas Painter. The owner decided to keep the whole project MIT, and to own the drawing layer. Movable legends and other custom features favor that anyway.
 
-Qt 6.12 is the planned floor because that is the first release where this API is supported rather than preview. Whether any older Qt is allowed is **TBD**.
+Plan:
 
-### 10.2 Publication files
+- Glint has its own renderer interface: a small set of drawing calls that layout code uses. Layout does not call NanoVG, OpenGL, or Qt painting directly.
+- The first GPU backend implements that interface with NanoVG.
+- On Linux first, the NanoVG backend is hosted in a Qt Widgets OpenGL widget. Qt Quick is not the host.
+- The interface exists so the GPU backend can be swapped later for macOS and Windows, for example a QRhi-based backend or a Metal backend. Which of those comes first is **TBD**.
+- GPU drawing is required. There is no software fallback.
 
-The owner agreed that publication quality likely needs a parallel path. QCanvasPainter draws to the GPU. A journal PDF or an SVG needs vector output: lines and text that stay sharp when the page is scaled, not a screenshot.
+NanoVG's zlib license is compatible with an MIT project if the notice is kept and altered sources are marked as altered.
 
-So Glint has two backends:
+### 10.2 Text
 
-1. Screen: QCanvasPainter.
-2. Export: PDF and SVG.
+Text quality is a design concern. NanoVG's built-in text loads TrueType fonts and draws glyphs from an atlas. That is enough for simple labels. It is a weak base for publication text: the public API does not document shaping for complex scripts, and glyph placement is the library's own.
 
-They must produce the same look: same layout, same ticks, same fonts as far as the formats allow, same trace order, same annotations.
+Glint should consider shaping text with Qt or FreeType, then drawing the resulting glyphs. Which of those, and whether axis numbers and annotations share one text path, is **TBD**. The choice must work on the export path too, so a tick label on screen and the same label in a PDF use the same shaped glyphs as far as the formats allow.
 
-### 10.3 How the two paths share layout
+### 10.3 Export files
+
+The owner wants export to many formats: PNG, JPEG, GIF, PDF, SVG, and others.
+
+Raster formats (PNG, JPEG, GIF) can be a picture of the plot. PDF and SVG need vector output: lines and text that stay sharp when the page is scaled, not a screenshot.
+
+Screen and export must produce the same look: same layout, same ticks, same fonts as far as the formats allow, same trace order, same annotations.
+
+Which libraries write PDF, SVG, and the raster files is **TBD**. Each one needs a license check before it is added.
+
+### 10.4 How the paths share layout
 
 Do not write the plot twice.
 
-Shared code, with no GPU and no PDF calls:
+Shared code, with no GPU and no file-format calls:
 
 - Axis ranges, tick positions, and tick labels.
 - Trace geometry after scale, offset, and decimation.
@@ -331,12 +365,12 @@ That shared result is a **display list**: a plain list of drawing commands ("str
 
 Each backend walks the same display list:
 
-- The screen backend turns commands into QCanvasPainter calls.
-- The export backend turns the same commands into PDF or SVG.
+- The screen backend turns commands into calls on Glint's renderer interface, which the NanoVG backend draws.
+- The export backends turn the same commands into PDF, SVG, or a raster image.
 
-Layout tests can run without a window: build the display list and check tick positions and geometry. Pixel comparisons of the two backends come later, with a stated tolerance, because GPU antialiasing and PDF rasterizers will not match bit for bit.
+Layout tests can run without a window: build the display list and check tick positions and geometry. Pixel comparisons of screen and export come later, with a stated tolerance, because GPU antialiasing and file rasterizers will not match bit for bit.
 
-Dashed lines, if Glint draws them as segments, are expanded in the shared path so both backends dash the same way.
+Dashed lines are expanded in the shared path so every backend dashes the same way.
 
 ## 11. Interop
 
@@ -355,31 +389,43 @@ Rules for that C API:
 
 Julia calls this with `ccall`. Python calls it with `ctypes` or `cffi`. Other languages do the same.
 
-A thin Julia package and a thin Python package can come later. They are wrappers, not a second implementation.
+The first C API is data-only: waves, units, tables, and selection. It does not open a window. Plotting through the C API comes after the XY chart exists.
+
+A thin Julia package and a thin Python package are wrappers, not a second implementation. Both languages are equally primary.
 
 ### 11.2 Viewer and live connection
 
 The standalone viewer opens:
 
 - An HDF5 experiment file.
-- A live local connection from another process, for example Julia. The transport (local socket, shared memory, or something else) is **TBD**.
+- A live local connection from another process, for example Julia or Python.
 
-The viewer is a tool on top of the library. It is not the only way to use Glint. A C++ or Julia program can embed the plot widget or call the C API directly. Whether the first C API can create a window, or only the data model, is **TBD**. The milestone plan below exposes data first, then plotting.
+Live transport, chosen for generality and robustness:
+
+- A local socket: a Unix domain socket on Linux, and a named pipe on Windows later.
+- A simple versioned message protocol, usable from Julia, Python, and C/C++.
+- Shared memory for large arrays is a later speed path, behind the same protocol. Callers should not need a second API to get the faster path.
+
+The exact message layout is **TBD**. The protocol version is part of the first live connection.
+
+The viewer is a tool on top of the library. It is not the only way to use Glint. A C++ program can use the C++ API. Julia and Python start with the data-only C API.
 
 ### 11.3 HDF5 experiment files
 
-The owner likes that Igor can pack an experiment into one HDF5 file: data, plots, code, reports. He wants that capability. Code can live in Julia; the compiled Glint tool plots, either by a direct call or by opening the file.
+The owner likes that Igor can pack an experiment into one HDF5 file: data, plots, code, reports. He wants that capability. Code can live in Julia or Python; the compiled Glint tool plots, either by a direct call or by opening the file.
+
+HDF5 is the primary file format to start. Other formats are planned for the long term. See concept E.
 
 A Glint experiment file holds:
 
 - Waves and tables.
 - Plots, including full styling (axes, traces, legends, annotations).
 - Notes.
-- Optionally, code or a path to code. Whether Glint stores Julia source inside the file, or only a reference, is **TBD**.
+- Optionally, code or a path to code. How code is stored is part of concept B, and is **TBD**.
 
 HDF5 is a widely used scientific file format. Its license is BSD-style and can be used from an MIT project if the notice is kept.
 
-The on-disk schema needs a version number from the first file Glint writes. Stability policy (what may change before 1.0) is **TBD**.
+The on-disk schema has a version number from the first file Glint writes. The format may change before 1.0. Readers use the version number to know what they are looking at.
 
 ## 12. Repository structure
 
@@ -395,11 +441,11 @@ include/glint/          public C++ headers, later
 include/glint_c/        public C headers, later
 src/core/               waves, units, tables, selection
 src/plot/               layout, display list, axes
-src/render_qpainter/    QCanvasPainter backend   (name TBD)
-src/export/             PDF and SVG
+src/render/             renderer interface
+src/render_nanovg/      NanoVG backend
+src/export/             PNG, JPEG, GIF, PDF, SVG, and others
 src/capi/               C API
-apps/viewer/
-apps/table/             if the table is a separate tool
+apps/viewer/            viewer, including the table window
 bench/
 tests/
 ```
@@ -408,20 +454,20 @@ The first PR after this design, if the owner approves, should still be small. Th
 
 This planning PR adds only a placeholder library and one trivial test, so CI has something to build. That placeholder is not the start of the plotting library.
 
+Core code uses portable C++ and standard library facilities. Linux-only APIs do not belong in the core. Platform specifics, including Unix domain sockets versus named pipes, sit behind interfaces.
+
 ## 13. License and independent development
 
 Glint source is MIT. Copyright (c) 2027 Numeric Solutions LLC.
 
-The owner decided: develop independently, and keep the MIT license. MIT is important to him.
+The owner decided: develop independently, and keep the MIT license. MIT is important to him. He also decided not to use Qt Canvas Painter, so the project does not take on that module's GPL terms.
 
 Consequences that follow from public license texts, not from legal advice:
 
-- Most Qt modules are available under LGPL-3.0. LGPL allows use from an MIT or proprietary program if the Qt libraries stay replaceable (in practice, dynamic linking) and the LGPL notices are shipped.
-- Qt Canvas Painter is not in that group. Qt's 6.12 licensing page lists Qt Canvas Painter among modules available under GNU GPL version 3, not LGPL. The Canvas Painter documentation says the runtime is commercial or GPL-3.0. The source headers say `LicenseRef-Qt-Commercial OR GPL-3.0-only`.
-- MIT code can be combined with GPL code. The combined program that is distributed, if it links GPL Canvas Painter, has to satisfy GPL-3.0 for that combination. A user who wants to keep their own program closed-source would need a commercial Qt license for Canvas Painter.
+- Qt Core, Gui, and Widgets are available under LGPL-3.0 or a commercial Qt license. LGPL allows use from an MIT or proprietary program if the Qt libraries stay replaceable (in practice, dynamic linking) and the LGPL notices are shipped.
+- NanoVG is zlib-licensed. That license is permissive. Keep the notice. Mark altered NanoVG sources as altered.
 - HDF5's BSD-style license is compatible with MIT, with the usual notice.
-
-This is the main license issue in the project. It is listed again under open questions. No GUI code should land until the owner decides how Glint will ship Canvas Painter.
+- Qt Canvas Painter is GPL-3.0 or commercial. Glint does not use it.
 
 NanoVNA-Saver and nanovna-saver-cpp are GPL. Glint does not copy or port their code. The owner's wish is an independent MIT toolkit.
 
@@ -429,33 +475,35 @@ NanoVNA-Saver and nanovna-saver-cpp are GPL. Glint does not copy or port their c
 
 Small PRs, one at a time. Each PR that adds behavior adds tests. Each PR that can affect a speed budget adds or updates a benchmark.
 
-The order below starts from the owner's list and adjusts it for three reasons: the data model has to exist before plots; decimation has to exist before anyone can claim the XY plot is fast; the C API is easier to keep stable if it first wraps a core that already has tests.
+The order below starts from the owner's list and adjusts it for these reasons: the data model has to exist before plots; decimation has to exist before anyone can claim the XY plot is fast; the first C API is data-only, so it can land before any window exists; Julia and Python both get an example when that C API lands.
 
 | Step | PR | Why this order |
 | --- | --- | --- |
 | 0 | This planning PR: design, license, agent rules, placeholder CI. | Owner review before library code. |
-| 1 | Core Wave, including `[i]`, `(x)`, uniform scaling, paired x, cached statistics. No GUI. Tests and benchmarks. | Everything else stores waves. |
+| 1 | Core Wave, including `[i]`, `(x)`, uniform scaling, paired x, cached statistics. `double` only. No GUI. Tests and benchmarks. | Everything else stores waves. |
 | 2 | Units: dimension vector, scale, strict prefix parse, axis label helper. Tests. | Axis labels and wave metadata need this before plots. Small enough to be its own PR. |
-| 3 | Table and Selection, including row state. No GUI. Tests. | Linked interaction depends on this. Doing it after plots would force a rewrite of selection. |
-| 4 | Min/max decimation and cached levels. No GUI. Tests that the min/max envelope matches the raw data, and benchmarks on large waves. | Speed is the top requirement. The XY plot must not be written against a "draw every point always" path that later has to be torn out. |
-| 5 | XY chart: axes, pan, zoom, overlays, scale and offset, decimation on screen. Speed benchmarks against section 3. | First visible plot. Needs steps 1–4. |
-| 6 | C API for the core, then for the XY plot. One Julia example that plots through `ccall`. | Julia is the primary caller. The example uses explicit `return`. |
+| 3 | Table and Selection, including row state. No GUI. Tests. | Linked interaction depends on this. Concept A may refine the table, so this PR stays close to the accepted row-state rules and does not invent a second table model. |
+| 4 | Data-only C API for waves, units, tables, and selection. One Julia example and one Python example. | The owner wants the first C API data-only. Both languages are primary. The Julia example uses explicit `return`. |
+| 5 | Min/max decimation and cached levels. No GUI. Tests that the min/max envelope matches the raw data, and benchmarks on large waves. | Speed is the top requirement. The XY plot must not be written against a "draw every point always" path that later has to be torn out. |
+| 6 | XY chart: axes, pan, zoom, overlays, scale and offset, decimation on screen, NanoVG behind the renderer interface. Speed benchmarks against section 3. | First visible plot. Needs steps 1–5. Arbitrary wave overlays are the priority. |
 | 7 | HDF5 experiment files, then the viewer app that opens them. | A file the viewer can open is more useful than an empty viewer. |
-| 8 | Table view and linked selection across plot, legend, and table. | Needs selection (step 3) and a plot (step 5). |
+| 8 | Table window inside the viewer, and linked selection across plot, legend, and table. | Needs selection (step 3) and a plot (step 6). The table is not a separate app. |
 | 9 | Movable, configurable legends, including compound legends. Axis dialog. | Interaction and publication styling, after the plot already works. |
-| 10 | Drawing layer with axis, relative, and absolute anchors. | Needs stable axis coordinates from step 5. |
-| 11 | Vector export, PDF and SVG, sharing the display list. | Needs the display list from the XY work. Doing export earlier would freeze a layout that is still moving. |
-| 12 | More plot types. | After XY, export, and selection, so new plot types inherit them. |
-| 13 | Real-time ring buffers and live plotting. | After the static plot already meets the frame budget. |
+| 10 | Drawing layer with axis, relative, and absolute anchors. | Needs stable axis coordinates from step 6. |
+| 11 | Export: PDF and SVG first, then PNG, JPEG, GIF, and other formats, sharing the display list. | Needs the display list from the XY work. Doing export earlier would freeze a layout that is still moving. |
+| 12 | C API for plotting, once the XY chart is stable. | The first C API stays data-only. |
+| 13 | More plot types. | After XY, export, and selection, so new plot types inherit them. |
+| 14 | Real-time ring buffers and live plotting. Live local socket can start with the viewer, or wait until this step. **TBD**. | After the static plot already meets the frame budget. |
 
-Adjustments from the owner's first list:
+Adjustments from the earlier plan:
 
-- Units are split from Wave so each PR stays reviewable.
-- Decimation is its own step, before the chart, because "never draw more than the screen can resolve" is a requirement of the first plot, not a later optimization.
-- The C API comes after the XY chart, with a Julia example, matching the owner's list. A data-only C API could come earlier; that is **TBD** if he wants Julia to read waves before any plot exists.
-- Real-time buffers stay late, as he listed, because they need a plot that is already fast.
-
-Live connection from Julia to the viewer can ride with step 7 or wait until after the file-based viewer works. **TBD**.
+- Units stay split from Wave so each PR stays reviewable.
+- Decimation stays its own step, before the chart.
+- The data-only C API moves before the chart, because the owner decided the first C API does not open a window.
+- Python examples land with the Julia examples, because both languages are primary.
+- The table is a viewer window, not `apps/table/`.
+- Export covers more than PDF and SVG.
+- Real-time buffers stay late, because they need a plot that is already fast.
 
 ## 15. Testing and CI
 
@@ -468,68 +516,128 @@ Already required, starting with this planning PR:
 When the library exists:
 
 - Unit tests for waves, units, tables, selection, decimation, and layout.
-- Benchmarks for the budgets in section 3.
-- Later, a small set of image checks for plot look. GPU images vary by driver; those checks need a tolerance and a named reference machine. **TBD**.
+- Relative regression benchmarks on GitHub-hosted CI for non-GPU work.
+- Absolute speed budgets on the owner's XPS desktop, self-hosted, manual trigger or trusted branches only, never fork pull requests.
+- Later, a small set of image checks for plot look. GPU images vary by driver; those checks need a tolerance. They belong on the reference machine. **TBD**.
 
-CI does not yet install Qt. The placeholder does not need it. The first GUI PR adds Qt 6.12 to CI.
+CI does not yet install Qt or NanoVG. The placeholder does not need them. The first GUI PR adds Qt 6.12 to CI.
 
-## 16. Open questions for the owner
+## 16. Owner decisions
 
-Please mark each of these. Until then they stay **TBD**.
+Answers of 1 January 2027. Each item is resolved unless a leftover detail is marked **TBD**.
 
-1. **Qt Canvas Painter license.** Canvas Painter is GPL-3.0 or commercial, not LGPL. Glint source can stay MIT, but a distributed Glint program that links Canvas Painter is a GPL combination unless the Qt commercial license is used. Is that acceptable for an MIT project whose users may include closed-source labs and products? Options include: accept GPL for the GUI tools; require a commercial Qt license for those users; or keep a non-GPL renderer as well. This should be decided before GUI code.
+1. **Renderer license. Resolved.** Do not use Qt Canvas Painter. Build Glint's own drawing layer on NanoVG (zlib). Keep the whole project MIT. NanoVG sits behind Glint's renderer interface. Linux first: Qt Widgets OpenGL widget. See section 10.
 
-2. **Qt version floor.** Plan is Qt 6.12 only, because Canvas Painter left technology preview there. Is 6.12 the hard floor?
+2. **Qt version floor. Resolved for now.** Qt 6.12 is acceptable as the floor. Dropping Canvas Painter means the floor is no longer forced by the renderer. Lowering it later, to help contributors on distribution Qt, is **TBD**.
 
-3. **No GPU, and missing painter features.** QCanvasPainter has no software backend, and it does not draw dashed lines. What should Glint do on a machine with no usable GPU? Is drawing dashes ourselves acceptable for publication plots?
+3. **GPU-only. Resolved.** No software fallback.
 
-4. **QCanvasPainterWidget versus Qt Quick.** The plan uses the widget class, which matches a desktop viewer. Is that the right host?
+4. **Host. Resolved.** Qt Widgets, not Qt Quick.
 
-5. **Python priority.** Julia is primary. When should Python bindings land, and are `ctypes`/`cffi` on the C API enough for the first Python users?
+5. **Python priority. Resolved.** Julia and Python are equally primary.
 
-6. **HDF5 schema stability.** May the experiment file format change until Glint 1.0, as long as the file stores a version number? Should Julia code be stored inside the file, or only beside it?
+6. **HDF5. Resolved.** HDF5 is the primary file format to start. Other formats are a long-term plan. The format may change before 1.0. Every file stores a version number.
 
-7. **Scripting inside the viewer.** Should the viewer run code, or only display files and live data, with Julia remaining the place where code is written?
+7. **Scripting. Moved.** Still under discussion. See concept B. Direction: no new language.
 
-8. **Other dependency licenses.** Qt Core, Gui, and Widgets are LGPL or commercial. LGPL use from MIT code is a known pattern, with dynamic-linking and notice duties. HDF5 is BSD-style. Are there other libraries you already want in or out (for example a PDF library)?
+8. **Export formats. Resolved.** PNG, JPEG, GIF, PDF, SVG, and others. Which libraries write them is **TBD**.
 
-9. **Windows and macOS.** Plan is Linux first. Do you want either of the others before the first viewer, or only after Linux is solid?
+9. **Windows and macOS. Resolved.** Linux first. macOS and Windows after Linux is in an OK state. Every decision must keep porting easy.
 
-10. **Markers and colors.** Do you accept the recommendation in section 4.4: per-row marker and color on the table, per-trace defaults on the trace?
+10. **Markers and colors. Resolved.** Section 4.4 is accepted.
 
-11. **Excluded rows.** When a row is excluded, should plots still draw it, and how?
+11. **Excluded and hidden. Resolved.** JMP meaning. Excluded removes rows from statistics and calculations. Hidden removes them from plots. The two flags are independent.
 
-12. **Speed budgets and reference machine.** Are the proposed limits in section 3 acceptable as starting requirements? Which machine should CI treat as the reference?
+12. **Reference machine. Resolved.** The owner's XPS desktop (i9-14900K, RTX 4070, Linux Mint) is the reference for absolute speed budgets. Self-hosted runner, manual trigger or trusted branches only, never fork PRs. GitHub-hosted CI runs relative regression checks for non-GPU work. The proposed numbers in section 3.3 still need a yes or a change. The relative-regression threshold is **TBD**.
 
-13. **Scatter decimation.** For scatter plots with more points than pixels, is a density view acceptable when zoomed out, if zooming in returns to drawing every point?
+13. **Scatter density. Resolved.** A density view when zoomed out is accepted. The exact rule is **TBD**.
 
-14. **Table tool.** Separate app, or a window of the viewer?
+14. **Table tool. Resolved.** The table is a window inside the viewer. Waves versus tables stays open as concept A.
 
-15. **C API and windows.** Should the first C API be data-only, with plotting added after the XY chart, or must Julia be able to open a plot window in the first C API PR?
+15. **First C API. Resolved.** Data-only.
 
-16. **Element types.** Is `double` enough for the first wave type?
+16. **Element types. Resolved.** `double` first. Other normal C and C++ numeric types later.
 
-17. **Live connection.** Preferred transport from Julia to the viewer: local socket, shared memory, or no preference?
+17. **Live transport. Resolved.** Local socket (Unix domain socket; named pipe on Windows later) with a simple versioned message protocol. Shared memory for large arrays later, behind the same protocol. Message layout is **TBD**.
 
-## 17. Terms used in this document
+## 17. Concepts to settle early
+
+This is a living list. These items should be discussed before the code that depends on them hardens.
+
+### A. Waves versus tables
+
+Igor's strength: waves of different lengths with the same x-scaling range overlay naturally, for example a 10 000-point scan and a 50-point scan over the same distance, with no user work. Arbitrary Igor-style plots are the priority.
+
+JMP tables need equal-length columns and row-based linked selection.
+
+**Proposal, for discussion:** waves are the primary objects. A table is a group or view of equal-length waves that carries JMP row states. Plots work on waves and never need a table. Linked selection is by row within a table, plus a second kind of link by x-range: brushing an x interval highlights the matching span in every wave with compatible x units, whatever its length. The table window can still display unequal-length waves side by side (Igor-style) where row states do not apply.
+
+This proposal is not decided.
+
+### B. Scripting model
+
+No new language. Either BYOL (bring your own language), or, if the viewer runs code, a well-designed use of existing languages, for example Jupyter kernels, not a competing language. Compatible with Python, Julia, C/C++, and others.
+
+Still to settle:
+
+- BYOL only, or the viewer as a front end to existing language kernels (Jupyter protocol).
+- Optional recording of GUI actions as code in the user's language, like Igor's command history.
+- How code is stored in experiment files.
+
+### C. Drawing layer on NanoVG
+
+Settle, before the first XY plot hardens:
+
+- The renderer interface, so a later QRhi or Metal backend can replace NanoVG on macOS or Windows.
+- Text quality: NanoVG's built-in text is basic; Qt or FreeType shaping is under consideration.
+- One display list for screen and export.
+- Which NanoVG sources Glint vendors.
+
+### D. Units across the C API
+
+The in-memory representation is decided: dimension exponents plus scale, and strict SI prefixes. Still to settle: how a unit crosses the C API (a string, a dimension vector plus scale, or both), and how an unknown unit is reported.
+
+### E. File formats beyond HDF5
+
+HDF5 is first. Still to settle: which other formats come later, and the schema versioning rules for reading an older Glint file after the format has changed.
+
+## 18. Still open
+
+These are the leftovers. Everything in section 16 is otherwise decided.
+
+- Whether to lower the Qt 6.12 floor later.
+- The proposed speed-budget numbers, and the GitHub-hosted "noticeably slower" threshold.
+- Scatter density rule and switch-over count.
+- Concepts A through E.
+- Export libraries and their licenses.
+- Live protocol message layout.
+- Celsius and the full built-in unit list.
+- Mute style, mouse bindings, richer table features, later plot-type order.
+- Whether the live socket lands with the first viewer or with the real-time milestone.
+- Text shaping path (Qt, FreeType, or another).
+
+## 19. Terms used in this document
 
 | Term | Meaning |
 | --- | --- |
 | ABI | The binary shape of a library interface: which functions exist and how arguments are passed. Callers break if it changes carelessly. |
 | API | The functions a programmer calls. |
 | Benchmark | A timed test with a pass/fail limit. |
+| BYOL | Bring your own language: the user writes code in Julia, Python, or another language, and Glint plots. |
 | CI | Continuous integration: GitHub builds and tests each pull request. |
 | Decimation | Drawing fewer marks than there are samples, without changing what the screen shows. |
 | Display list | A list of drawing commands produced by layout, consumed by a renderer. |
-| GPU | The graphics processor. QCanvasPainter draws there. |
-| GPL / LGPL / MIT | Software licenses. MIT is permissive. LGPL allows linking under conditions. GPL requires the combined distributed program to follow GPL. |
+| GPU | The graphics processor. The screen path draws there. |
+| GPL / LGPL / MIT / zlib | Software licenses. MIT and zlib are permissive. LGPL allows linking under conditions. GPL requires the combined distributed program to follow GPL. |
 | HDF5 | A file format for scientific data, with groups and datasets inside one file. |
 | Lock-free | Threads coordinate without a mutex, so one thread cannot stall the other by holding a lock. |
+| NanoVG | A small GPU vector drawing library, zlib-licensed. |
 | Ring buffer | A fixed array used in a loop for streaming samples. |
+| Unix domain socket | A local connection between two programs on the same machine, without using the network. |
 | Wave | Igor's name for a data array, used here for the same idea. |
 
-## 18. Sources
+## 20. Sources
 
-Owner's notes and follow-up, as provided for this design. Qt 6.12 Canvas Painter documentation and Qt 6.12 licensing page, for the painter limits and the GPL listing. HDF5 license text from The HDF Group, for the BSD-style license note.
+Owner's notes, follow-up, and decisions of 1 January 2027. NanoVG `LICENSE.txt` and `src/nanovg.h` from the memononen/nanovg repository. NanoVG author reply on GitHub issue 482: "NanoVG does not support drawing dashed lines." HDF5 license text from The HDF Group. Qt 6.12 licensing page, for the note that Canvas Painter is GPL-3.0 and is not used.
 
-No performance figures in this document are taken from Igor Pro, JMP, or Makie.
+No performance figures in this document are taken from Igor Pro, JMP, Makie, or NanoVG.

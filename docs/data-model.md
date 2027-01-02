@@ -26,11 +26,15 @@ Igor's public data-folder documentation describes a root folder, nested folders,
 
 ## Persistent IDs
 
-Waves, tables, and rows have persistent IDs. An ID stays the same when the object is renamed, and when a table is sorted. Plots, selection, and files refer to IDs. Names are for people.
+Waves, tables, traces, and rows have persistent IDs. An ID stays the same when the object is renamed, and when a table is sorted. Plots, selection, cursors, and files refer to IDs. Names are for people. Removing a trace does not renumber the other traces.
 
-A trace refers to a wave, and optionally to a table context. The table context is what lets a trace use that table's row state (hidden, excluded, labeled, marker, color) and take part in linked selection. A trace can also refer to error waves. See [plots](plots.md).
+A trace refers to a wave, and optionally to a table context. The optional X wave is stored on the trace. The table context is what lets a trace use that table's row state (hidden, excluded, labeled, marker, color) and take part in linked selection. A trace can also refer to error waves. See [plots](plots.md).
 
 Sorting a table changes the view only. It does not change storage order, row IDs, or the data.
+
+Sending data to an existing path replaces the values and keeps the wave ID. Plots of that wave update in place.
+
+Deleting a wave that a plot uses is allowed. Glint names the plots that use it, then deletes it. The delete can be undone.
 
 ## Wave
 
@@ -39,22 +43,22 @@ A **wave** is Igor's name for the standard array. Glint uses the same word. A wa
 A wave holds:
 
 - A persistent ID.
-- A 1-D or 2-D array of numbers. The first element type is IEEE 64-bit float (`double`). Other normal C and C++ numeric types, including integers, come later. Text, categories, dates, and a missing value distinct from NaN come later. Those later types are **TBD** in detail, and the model leaves room for them.
+- A 1-D or 2-D array. The first element type is IEEE 64-bit float (`double`). Before step F, Glint also has one UTF-8 text column type. A text column is treated as categories. Integer, boolean, and date columns on import are converted, or refused with a clear message. They are never dropped silently. Other numeric types, and a missing value distinct from NaN, come later.
 - An optional name.
 - An optional note (free text).
 - Optional units for the values, and optional units for each coordinate dimension. See Units below.
-- Cached statistics: at least count, minimum, maximum, mean. Whether standard deviation and others are cached is **TBD**. The owner thinks Igor computes wave statistics at creation and stores them, and he said he could be wrong about that. Glint will compute them when the wave is created or changed, store them on the wave, and recompute when the data change. A benchmark on the XPS desktop will check that reading a cached statistic does not rescan the array.
+- Cached statistics: at least count, minimum, maximum, mean. Whether standard deviation and others are cached is **TBD**. The owner thinks Igor computes wave statistics at creation and stores them, and he said he could be wrong about that. The second Opus review found nothing in the Igor manual confirming that Igor stores statistics on the wave. Glint updates cached statistics incrementally when samples change, and computes them in the background for a large load. Raw wave statistics do not depend on a table's excluded rows. A table's statistics do.
 
 X axis, two forms, matching the owner's notes:
 
 1. **Uniform x-scaling.** The wave stores `x0` (the x of index 0) and `dx` (the spacing). Then `x(i) = x0 + i * dx`. A single y-value array can carry both x-scaling and y-scaling. The x-scaling must be uniform. This is the Igor rule the owner described.
-2. **Paired x-wave.** The user supplies a separate wave of x values, same length. The x values need not be uniform, and they need not be sorted. Storage order is kept. Loops and hysteresis traces depend on that order. Lookup and `(x)` interpolation on unsorted x need a rule. That rule is **TBD**. A sorted index is one option; it must not reorder the stored samples.
+2. **Paired x-wave.** The user supplies a separate wave of x values, same length. The pairing is stored on the trace. The x values need not be uniform, and they need not be sorted. Storage order is kept. Loops and hysteresis traces depend on that order. Lookup on unsorted x refuses an ambiguous result. It does not sort a loop. Igor uses a separate interpolation function for XY data and warns about nonmonotonic x (Igor Pro 9.03, II-78). Paired lookup is a Glint choice.
 
 Access, as in Igor:
 
 - `[i]` returns the y value at integer index `i`. Out of range is an error, not a wrapped index.
 - `(x)` returns the interpolated y value at scaled coordinate `x`. `x` need not be an integer, and need not land on a sample. The default interpolation is linear between the two neighboring samples. Other interpolation methods are **TBD**.
-- For a uniform wave, `(x)` uses `x0` and `dx`. For a paired x-wave, `(x)` searches the x wave. Behavior when x is unsorted is **TBD**.
+- For a uniform wave, `(x)` uses `x0` and `dx`. For a paired x-wave, `(x)` searches the x wave. If more than one sample matches, the lookup is refused.
 
 2-D waves are in the model from the start, because images and heat maps need them. Each dimension of a 2-D wave has its own coordinates and its own units. The first plots can ignore 2-D until that milestone.
 
@@ -79,23 +83,43 @@ The owner chose JMP's meaning for excluded and hidden, and the two flags are ind
 - **Hidden** removes the row from plots.
 - A row can be excluded, hidden, both, or neither.
 
-**Labeled** shows a label on the plot for that row. The label text comes from a chosen column. See [plots](plots.md).
+**Labeled** shows a label on the plot for that row. The label text comes from one or more chosen columns, joined with commas. When no label column is chosen, the label is the row number. See [plots](plots.md).
 
-Glint keeps excluded rows visible in plots by default, matching the owner's description. Whether a plot can hide excluded rows is a per-plot option, and that option is **TBD**. JMP's own documentation conflicts on this point. The JMP 19.2 row-states page says excluded points are still included in plots. The JMP 19.2 Graph Builder page on hidden and excluded rows says excluded rows are left out of both the calculations and the display. See "Still open" in [DESIGN.md](../DESIGN.md).
+Glint keeps excluded rows visible in plots by default. The excluded and hidden flags stay independent. Excluded points are drawn distinctly, for example hollow. The exact mark is **TBD**. The table shows a row-state icon beside the row number.
+
+Most JMP platforms keep an excluded point visible. The JMP help page *Exclude Rows in Data Tables* says that, in most cases, excluding a row does not hide it in plots. Graph Builder is the exception: it treats excluded rows as both hidden and excluded (JMP help, *Exclude Rows in Data Tables*; *Element Types and Options*). Glint uses one rule in every plot.
+
+Hidden points cannot be picked or lassoed. JMP's lasso help says hidden points are not selected (JMP help, *Select an Irregularly Shaped Area*).
+
+Right-click on a row offers Hide, Exclude, Show all, and Clear row states. The hidden count is clickable.
+
+Selection results and cursor ranges include the excluded flags, so Julia or Python can honor them. Tests cover all four combinations of hidden and excluded.
 
 Only equal-length waves can form a table. Allowing unequal lengths by padding is **TBD**.
 
-A wave can exist without a table. The same wave may also appear in more than one table. Editing a shared wave changes every table that uses it. Glint warns before that edit.
+A wave can exist without a table. The same wave may also appear in more than one table. Editing a shared wave changes every table that uses it. Glint shows a quiet note. It does not prompt on every edit.
 
 The Data Browser is how a user finds waves and groups equal-length ones into a table.
 
 ## Selection and muting
 
-There is one shared **selection** model.
+There is one shared **selection** model. Three things are distinct:
+
+- **Trace focus.** Which trace a click or a cursor is working with. Focus alone does not select rows.
+- **Row selection.** Selected rows in a table, or selected sample indices on a plot that has no table.
+- **X-interval.** An explicit gesture that selects a span of x. It is not the same as selecting rows.
 
 With nothing selected, everything draws normally.
 
-Once any points or rows are selected, from a plot, a legend entry, or table rows, unselected points in the related views are muted. Muting never applies to an unrelated plot.
+Once any points or rows are selected, unselected points in the related views are muted. Muting never applies to an unrelated plot.
+
+A plot with no table selects by sample index. That selection links to other plots of the same wave. Row linking is added when a table exists.
+
+A pick on a standalone wave stays local, unless the user has linked that wave to other views.
+
+A legend click selects the rows or samples that the legend entry represents. With two Y columns from the same table, clicking one trace's legend entry does not select the other trace. Compound-legend clicks follow the mapping in [plots](plots.md).
+
+An explicit key match between two tables propagates selection only. A virtual join, which would show another table's columns, is later. See [ROADMAP.md](ROADMAP.md).
 
 Default mute style, to try first and then revisit if needed:
 
@@ -120,7 +144,7 @@ Modifier keys:
 - Shift adds.
 - Ctrl, or Cmd on macOS, toggles.
 - Clicking empty space clears the selection.
-- Escape cancels the current gesture. Whether Escape also clears the selection is **TBD**.
+- The first Escape cancels the current gesture. The next Escape clears the selection.
 
 The owner described JMP linked selection as insanely powerful, and as the thing that let him understand confusing data quickly.
 
@@ -144,7 +168,7 @@ Input paths:
 
 - Plain arrays.
 - Waves fully defined in Julia, Python, R, or C++ (name, scaling, units, note) before they are sent.
-- Dataframes and tables from Julia (Tables.jl), Python (pandas or polars), and similar tools become Glint tables.
+- Dataframes and tables from Julia (Tables.jl), Python (pandas or polars), and similar tools become Glint tables. A text column is kept as text. An integer, boolean, or date column is converted or refused with a clear message. It is never dropped silently.
 - Apache Arrow as an optional input path for tables. See [interop](interop.md).
 
 ## Data Browser
@@ -157,6 +181,14 @@ The viewer includes a Data Browser window modeled on Igor's:
 - A filter box.
 
 From the browser, the user can select waves and group them into a table. The same action is available as a command and as an API message, so a script can do what the window can do.
+
+The shortest path from data to an overlay:
+
+- **Plot** draws the selected Y waves on a new plot. An X wave is optional. The target axis pair can be named.
+- **Append** adds the selected Y waves to an existing plot, on a named axis pair.
+- Compatible units are converted before the overlay. A unit mismatch is flagged, and the overlay is refused until the user accepts it or fixes the units.
+
+The viewer's data tree is the master copy of the data. See [interop](interop.md).
 
 ## Units
 

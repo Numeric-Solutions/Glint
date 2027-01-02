@@ -23,10 +23,11 @@ When these pull against each other, say so. Do not hide a UX or speed cost.
 - Text, as the current default, uses HarfBuzz and FreeType behind Glint's text interface. Use FreeType under the FreeType License.
 - Developed independently. Never copy, port, translate, or closely adapt code from NanoVNA-Saver or nanovna-saver-cpp. Those projects are GPL. Looking at published behavior or the owner's notes is fine. Reading their source in order to reproduce it is not.
 - Do not add a dependency without checking its license and recording it. See DESIGN.md.
-- Julia and Python are equally first-class. Examples and bindings for both go through the plain C API. Plot windows live in the viewer. Other languages send commands over the live connection.
+- Julia and Python are equally first-class. Examples and bindings for both go through the plain C API. The C library includes one small socket client shared by both languages. It opens no window. Plot windows live in the viewer. The viewer's data tree is the master copy.
 - Opening an experiment file never runs code. The workspace layout is versioned JSON inside the HDF5 file. Restoring reads that JSON. Command history is never replayed automatically. Start-up scripts run only on explicit user action.
-- First-pass plot features are listed in DESIGN.md and `docs/plots.md`. Do not pull a roadmap item into the first pass unless the owner says so.
-- Long traces use M4 reduction, as specified in `docs/speed.md`. Hover, lasso, and statistics use the original samples.
+- First-pass plot features are listed in DESIGN.md, `docs/plots.md`, and `docs/cursors.md`. Do not pull a roadmap item into the first pass unless the owner says so. Free cursors are not planned. The first element type is `double`. One UTF-8 text column, treated as categories, lands before step F.
+- Long traces use M4 reduction, as specified in `docs/speed.md`. Hover, lasso, cursor readout, and statistics use the original samples.
+- The first Escape cancels the current gesture. The next Escape clears the selection.
 
 ## Quality bar
 

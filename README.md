@@ -11,7 +11,8 @@ The priorities are lightning-fast startup and interaction, a natural user experi
 - [Rendering, text, math, and export](docs/rendering.md)
 - [C API, live connection, files, and commands](docs/interop.md)
 - [Interaction and the table window](docs/interaction.md)
-- [Plots, axes, traces, cursors, and labels](docs/plots.md)
+- [Plots, axes, traces, and labels](docs/plots.md)
+- [Cursors A and B](docs/cursors.md)
 - [Real-time data](docs/live-data.md)
 - [Roadmap](docs/ROADMAP.md)
 

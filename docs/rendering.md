@@ -18,7 +18,7 @@ Plan:
 
 ### OpenGL or QRhi
 
-Which GPU host Glint uses is decided after experiment A. Experiment A is a short throwaway comparison of an OpenGL widget and a QRhi widget: startup time and frame time. See [DESIGN.md](../DESIGN.md), milestones.
+Which GPU host Glint uses is decided after experiment A. Experiment A is a short throwaway comparison of an OpenGL widget and a QRhi widget. Both hosts draw the same NanoVG trace, the same batched markers, and the same shaped text. The experiment records startup time, frame time, time to first input, and which graphics API actually ran. A QRhi widget can itself use OpenGL. See [DESIGN.md](../DESIGN.md), milestones.
 
 Facts that the choice must weigh:
 
@@ -58,7 +58,13 @@ Alternative, noted and not chosen: Qt `QTextLayout` and `QRawFont`, outside the 
 
 The same shaped glyphs are used on screen and in export, as far as the formats allow.
 
+## Labels in step D
+
+Step D draws superscript, subscript, and Greek letters. It draws one shared ×10^n at the end of the axis. Log axes use 10^n tick labels. See [plots](plots.md).
+
 ## LaTeX math in labels
+
+Full LaTeX math is not in the first pass. It has its own later milestone, or it stays on the roadmap. The owner left that choice open. Until then, the proposal below is the working scope.
 
 **Proposal.** Axis labels, legends, and annotations may contain inline LaTeX math between dollar signs. Examples: `$\omega$ (rad/s)`, `$|S_{11}|$ (dB)`.
 
@@ -84,7 +90,9 @@ Full TeX, using an installed TeX distribution, is a possible later optional expo
 - Size: same as the window, or a custom width and height. Custom size uses inches, centimetres, or points.
 - Format: PNG, JPEG, PDF, and SVG. TIFF, EPS, and GIF come later. GIF stays lowest priority.
 - Color on or off.
-- Resolution, for raster formats: 1×, 2×, or 4× the screen, matching Igor's "4X Screen" option, or an explicit DPI.
+- Resolution, for raster formats: 1×, 2×, or 4×, or an explicit DPI. 1× is defined below, and it does not depend on the monitor.
+- The dialog shows the final pixel size and the effective DPI before saving.
+- A checkbox includes cursors. The default leaves cursors out.
 - File name and path, and an overwrite option.
 - Buttons: Save, Copy to Clipboard, and Show command.
 
@@ -105,7 +113,17 @@ Raster export has a resolution multiplier:
 - 1×, 2×, and 4×.
 - An arbitrary DPI as well.
 
-1× means the plot's physical pixel size. The physical size is the plot size in device pixels, including the display scale. A plot also stores a figure size in inches, centimetres, or points. See [plots](plots.md). How 1× is chosen when the plot is not on screen and the size mode is "follow the window" is **TBD**.
+1× means the figure's physical size times a stated DPI. It does not depend on monitor scaling. A 3 inch figure at 300 DPI is exactly 900 pixels. The stated DPI for 1× is **TBD**. Figure size means the outside size. See [plots](plots.md).
+
+The dialog shows the final pixel count and the effective DPI before saving. PNG files store the physical size.
+
+A vector export has a physical page size. Reduced vector data uses an explicit detail setting. The detail setting is **TBD**.
+
+Ticks stay fixed across 1×, 2×, and 4× when the layout is unchanged.
+
+Default export is clean: tags are included; cursor handles and transient muting are left out. Cursors can be included with the checkbox.
+
+Above a marker limit, a huge scatter is drawn as an image inside the PDF or SVG, and the user is told. The limit is **TBD**.
 
 Screen and export must produce the same look: same layout, same ticks, same fonts as far as the formats allow, same trace order, same annotations. Export re-decimates at the target resolution. See [speed](speed.md).
 
@@ -118,8 +136,10 @@ Candidate libraries. Verify the version and the license text again before adopti
 | PNG | libpng | PNG Reference Library License |
 | JPEG | libjpeg-turbo | IJG License and Modified BSD License |
 | GIF | giflib | MIT. Lowest priority. |
-| PDF | libHaru, or PDF-Writer | libHaru: zlib-style. PDF-Writer: Apache License 2.0. |
-| SVG | a small Glint writer | Glint's own code, MIT. |
+| PDF | PDF-Writer preferred; libHaru is the other candidate | PDF-Writer: Apache License 2.0, keep the notices. libHaru: zlib-style. |
+| SVG | a small Glint writer | Glint's own code, MIT. SVG can write text as outlines. |
+
+The PDF adoption test is: draw a HarfBuzz glyph run with the chosen font. The second Opus review found glyph-list input in PDF-Writer's public header, and did not find a glyph-level text call in libHaru's public header. Neither library has been tested in Glint. PDF-Writer is preferred if it passes that test.
 
 Every export library must be license-compatible with MIT: a permissive license, or LGPL only through dynamic linking where that is unavoidable.
 

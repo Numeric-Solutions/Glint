@@ -9,7 +9,9 @@ GUI actions, the API, the live protocol, and the command line all go through one
 That catalog gives two things:
 
 - A recorded history. The viewer can show the equivalent command for each GUI action. Example spelling, not yet fixed: `glint.set_xlim(p, 0, 5)`. The history language is **TBD**. The working guess is that Julia and Python history use the same commands the API already exposes.
-- Undo and redo. Each command that changes state can be undone, within a limit that is **TBD**.
+- Undo and redo. Each command that changes state can be undone, within a limit that is **TBD**. One completed gesture is one undo entry. A wheel-zoom burst is one entry. Undo cannot unsave a file.
+
+The command catalog lands with step D. The viewer command line uses the same catalog. History shown as a preview of a command is distinct from history that records a command that ran. Saved history is capped. The cap is **TBD**. Igor offers a history limit because the history can grow large (Igor Pro 9.03, II-10).
 
 The command line in the viewer, and a later Jupyter-protocol connection, use this catalog. They do not grow a second vocabulary.
 
@@ -35,9 +37,13 @@ Rules for that C API:
 
 Julia calls this with `ccall`. Python calls it with `ctypes` or `cffi`. R and other languages do the same.
 
-The first C API is data-only: data folders, waves, units, tables, and selection. Objects are addressed by path. The path separator is **TBD**. The first C API does not open a window. Plotting from Julia and Python starts through the live connection to the viewer. A C API that itself opens plots comes after that path exists. Whether the later plotting C API talks to the viewer, or draws only inside a C++ host, is **TBD**.
+The first C API opens no window. It covers data folders, waves, units, tables, and selection. Objects are addressed by path. The path separator is **TBD**.
 
-A thin Julia package and a thin Python package are wrappers, not a second implementation. Both languages are equally primary. R is an input path as well. In Julia code, a function that returns a value uses an explicit `return`.
+**Owner decision, 9:08 PM.** The C library also includes one small socket client: connect, send a named command, and receive a reply. Julia and Python share that client. They do not each implement the protocol. The client opens no window.
+
+The viewer's data tree is the master copy. A wave sent from Julia or Python lives in the viewer.
+
+Plotting from Julia and Python goes through that client to the viewer. Sending a whole table is part of step E.
 
 ## Where plot windows live
 
@@ -69,7 +75,11 @@ Behavior:
 - Chunking, so a large array can be sent in pieces.
 - Defined behavior when the viewer falls behind. Plot updates may merge, so the viewer draws the latest picture. Data never silently vanishes. If samples are lost, the loss is counted and reported.
 - The protocol never sends pointers.
-- The A-B cursor range can be read through the live connection, so Julia or Python can use it. See [plots](plots.md).
+- The A-B cursor range can be read through the live connection, so Julia or Python can use it. The returned fields are in [cursors](cursors.md).
+- A **cursor moved** message is reserved. Sending it can come later.
+- Sending data to an existing path replaces the values and keeps the wave ID. Plots update in place.
+- `plot(y)` opens a new plot by default, and reuses a plot when a plot name is given.
+- Sending a whole table is part of step E.
 
 The exact field layout inside the header and the JSON is **TBD**. The rules above are the design.
 
@@ -94,21 +104,32 @@ HDF5 is the primary file format once files are added. Later: delimited text, bin
 A Glint experiment file holds:
 
 - Data folders, waves, and tables, including persistent IDs. Folders are HDF5 groups.
+- Row states, stored with the table data: selected, hidden, excluded, labeled, marker, and color.
 - The workspace layout, stored as a versioned JSON document inside the HDF5 file.
 - Notes.
 - Optional start-up scripts as plain text, with the language recorded.
 
 The workspace JSON stores:
 
-- plots, and which waves they show
-- axes and styles
-- annotations
+- plots, which waves they show, and trace visibility
+- axes, styles, and axis ranges with each end marked automatic or fixed
+- annotations, tags, and legend position
+- cursors
+- figure size and margins
 - window sizes and positions
 - docking
 - table windows
-- command history
+- command history, capped
 
 Restoring means Glint reads the JSON and rebuilds the workspace. It does not run code. Command history is saved so a person can read it or copy it. It is never replayed automatically.
+
+Save writes a new file, then swaps it in. A crash during save leaves the previous file intact.
+
+Opening disables HDF5 dynamic plugins. The reader accepts only supported built-in filters and data stored in the file. External links are refused. Reads are bounded. The bounds are **TBD**.
+
+Wave data is loaded when it is needed. The HDF5 library is loaded only when a file is opened. Opening a file with about 5,000 waves is benchmarked. Igor's manual says its HDF5 format is considerably slower than its own format for very large numbers of waves (Igor Pro 9.03, II-16). That is Igor's statement about Igor, not a Glint measurement.
+
+Tests cover a missing wave, an unknown JSON version, an interrupted save that leaves the previous file intact, and a round trip of IDs, row flags, cursors, and tags. A renamed wave still resolves. A new wave under an old name does not inherit a cursor.
 
 If the layout refers to a wave that is missing, Glint shows a clear note and continues. A missing wave is not a failure of the open.
 

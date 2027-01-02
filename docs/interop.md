@@ -35,7 +35,7 @@ Rules for that C API:
 
 Julia calls this with `ccall`. Python calls it with `ctypes` or `cffi`. R and other languages do the same.
 
-The first C API is data-only: waves, units, tables, and selection. It does not open a window. Plotting from Julia and Python starts through the live connection to the viewer. A C API that itself opens plots comes after that path exists. Whether the later plotting C API talks to the viewer, or draws only inside a C++ host, is **TBD**.
+The first C API is data-only: data folders, waves, units, tables, and selection. Objects are addressed by path. The path separator is **TBD**. The first C API does not open a window. Plotting from Julia and Python starts through the live connection to the viewer. A C API that itself opens plots comes after that path exists. Whether the later plotting C API talks to the viewer, or draws only inside a C++ host, is **TBD**.
 
 A thin Julia package and a thin Python package are wrappers, not a second implementation. Both languages are equally primary. R is an input path as well. In Julia code, a function that returns a value uses an explicit `return`.
 
@@ -69,6 +69,7 @@ Behavior:
 - Chunking, so a large array can be sent in pieces.
 - Defined behavior when the viewer falls behind. Plot updates may merge, so the viewer draws the latest picture. Data never silently vanishes. If samples are lost, the loss is counted and reported.
 - The protocol never sends pointers.
+- The A-B cursor range can be read through the live connection, so Julia or Python can use it. See [plots](plots.md).
 
 The exact field layout inside the header and the JSON is **TBD**. The rules above are the design.
 
@@ -88,16 +89,32 @@ The owner likes that Igor can pack an experiment into one HDF5 file: data, plots
 
 HDF5 is the primary file format once files are added. Later: delimited text, binary, and others as needed.
 
-**Owner decision.** Opening an experiment file never runs code.
+**Owner decision, 1 January 2027, 7:41 PM and 8:18 PM.** Opening an experiment file never runs code. An experiment stays one file, like an Igor packed experiment.
 
 A Glint experiment file holds:
 
-- Waves and tables, including persistent IDs.
-- Saved state: plots, styles, tables, and layout. That state is stored as data. It restores without Julia or Python.
+- Data folders, waves, and tables, including persistent IDs. Folders are HDF5 groups.
+- The workspace layout, stored as a versioned JSON document inside the HDF5 file.
 - Notes.
-- Start-up scripts as plain text, with the language recorded.
+- Optional start-up scripts as plain text, with the language recorded.
 
-A start-up script runs only on an explicit user action, such as a "Restore experiment" or "Run start-up script" menu item or button. Glint protects against applying the same script twice in one restore. The exact protection is **TBD**.
+The workspace JSON stores:
+
+- plots, and which waves they show
+- axes and styles
+- annotations
+- window sizes and positions
+- docking
+- table windows
+- command history
+
+Restoring means Glint reads the JSON and rebuilds the workspace. It does not run code. Command history is saved so a person can read it or copy it. It is never replayed automatically.
+
+If the layout refers to a wave that is missing, Glint shows a clear note and continues. A missing wave is not a failure of the open.
+
+The viewer can export the layout as JSON, so a person can read or edit it by hand. Whether an edited JSON file can be imported back is **TBD**.
+
+A start-up script is an optional extra. It runs only on an explicit user action, such as a "Run start-up script" menu item or button. Glint protects against applying the same script twice in one restore. The exact protection is **TBD**. Opening the file does not run the script. Restoring the layout does not run the script.
 
 HDF5 is a widely used scientific file format. Its license is BSD-style and can be used from an MIT project if the notice is kept.
 

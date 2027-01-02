@@ -23,11 +23,20 @@ In-place editing with a live preview is the default. Blocking modal dialogs are 
 
 Selection modifiers are in [data model](data-model.md): replace by default, Shift adds, Ctrl or Cmd toggles, clicking empty space clears.
 
+## Cursors
+
+Cursors A and B are first-class. The readout, the A-B differences, and the API range are in [plots](plots.md).
+
+- Drag a cursor onto a trace point.
+- Move the attached cursor with the keyboard. The exact keys are **TBD**.
+- The readout panel stays with the plot. It is not a blocking dialog.
+
 ## Legends
 
 - A click selects the legend item.
 - A drag moves the legend. A small drag threshold keeps a click from becoming a move. The threshold is **TBD**.
 - A double-click configures the legend, and does not leave a stray selection behind.
+- The legend symbol shows that trace's current line and marker style, and updates when the style changes.
 - **Compound legends:** color represents one table column, marker represents another. The owner coined that name for a JMP feature he found very useful.
 
 ## Table corner
@@ -45,6 +54,6 @@ The default mute style is in [data model](data-model.md). It is a default to try
 
 ## Axes and the drawing layer
 
-The first XY milestone needs pan, zoom, and readable automatic ticks. The full axis dialog can come later, but the axis model should already store the Igor-level settings listed in [DESIGN.md](../DESIGN.md), so the dialog is not a rewrite.
+The axis settings are listed in [plots](plots.md). The axis model stores them from the start. The first XY milestone needs pan, zoom, linear and log scale, and readable automatic ticks. The full axis dialog can come in a later first-pass PR.
 
-A later milestone adds an annotation layer: lines, arrows, boxes, and text. Each object is anchored in axis coordinates, relative coordinates, or absolute coordinates. Exact default styles are **TBD**.
+The first-pass annotation layer is lines, arrows, boxes, and text. Each object is anchored in axis coordinates, relative coordinates, or absolute coordinates. Exact default styles are **TBD**. A fuller drawing layer is on the [roadmap](ROADMAP.md).

@@ -27,13 +27,17 @@ Take one vertical strip of the plot, one pixel wide. For each **continuous run**
 
 Draw those kept samples in sample order. A run is continuous until one of these breaks it:
 
-- a gap, including a missing value written as NaN
+- a gap, including a missing value written as NaN, when the trace is set to break the line at gaps
 - a hidden row
 - a style change (color, line, or marker)
+
+A trace may instead connect across NaN or missing values. The M4 rule for that choice is **TBD**. See [plots](plots.md).
 
 When a column holds few enough points that reducing them would drop a visible sample, draw those points. Do not invent a summary.
 
 Bins are anchored to the data, not to the current pixel grid of the window. Panning then moves the same bins with the data. If bins were recomputed from the window pixels on every pan, the line would shimmer.
+
+Bins follow the axis scale type. On a linear axis, a bin is a strip of the linear coordinate. On a log axis, a bin is a strip of the log-mapped coordinate, because that is what a pixel column shows. Pan and zoom use the same mapping. See [plots](plots.md).
 
 A full-data reference path stays in the tests: draw every point, and compare the M4 picture against that reference with a stated tolerance. The tolerance is **TBD**.
 

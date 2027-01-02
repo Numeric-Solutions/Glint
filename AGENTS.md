@@ -24,7 +24,8 @@ When these pull against each other, say so. Do not hide a UX or speed cost.
 - Developed independently. Never copy, port, translate, or closely adapt code from NanoVNA-Saver or nanovna-saver-cpp. Those projects are GPL. Looking at published behavior or the owner's notes is fine. Reading their source in order to reproduce it is not.
 - Do not add a dependency without checking its license and recording it. See DESIGN.md.
 - Julia and Python are equally first-class. Examples and bindings for both go through the plain C API. Plot windows live in the viewer. Other languages send commands over the live connection.
-- Opening an experiment file never runs code. Start-up scripts run only on explicit user action.
+- Opening an experiment file never runs code. The workspace layout is versioned JSON inside the HDF5 file. Restoring reads that JSON. Command history is never replayed automatically. Start-up scripts run only on explicit user action.
+- First-pass plot features are listed in DESIGN.md and `docs/plots.md`. Do not pull a roadmap item into the first pass unless the owner says so.
 - Long traces use M4 reduction, as specified in `docs/speed.md`. Hover, lasso, and statistics use the original samples.
 
 ## Quality bar

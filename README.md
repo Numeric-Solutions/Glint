@@ -11,7 +11,9 @@ The priorities are lightning-fast startup and interaction, a natural user experi
 - [Rendering, text, math, and export](docs/rendering.md)
 - [C API, live connection, files, and commands](docs/interop.md)
 - [Interaction and the table window](docs/interaction.md)
+- [Plots, axes, traces, cursors, and labels](docs/plots.md)
 - [Real-time data](docs/live-data.md)
+- [Roadmap](docs/ROADMAP.md)
 
 License: Glint's own code is [MIT](LICENSE). Copyright (c) 2027 Numeric Solutions LLC. Bundled fonts may ship under their own open font licenses, with notices.
 

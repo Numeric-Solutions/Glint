@@ -4,24 +4,37 @@ This file is the detailed data spec. The overview is in [DESIGN.md](../DESIGN.md
 
 The data model comes first. Plots, tables, the C API, and HDF5 files all sit on it. If the model is wrong, every later piece inherits the mistake.
 
-Glint has two data objects:
+Glint has data folders, waves, and tables.
 
+- A **data folder** is a named node in a tree, like Igor's data folders. Folders hold waves, tables, and other folders.
 - A **Wave**: an array plus a name, x-scaling, units, and a note.
 - A **Table**: a named collection of equal-length waves. Those waves are the columns. A table is like a dataframe whose columns carry scaling, units, and notes, plus JMP row states.
 
 Arbitrary Igor-style plots of waves are the priority. A plot of waves never requires a table. Overlays across different lengths work through x-scaling.
 
+## Data folders
+
+Data folders are in the model from step B.
+
+- One root folder always exists. Every wave and table lives in a folder.
+- A name is unique inside its folder. The same name may be used in two different folders.
+- The API addresses an object by a path. The path separator is **TBD**.
+- The HDF5 experiment file stores the same tree as HDF5 groups. The exact group names are **TBD**.
+- The Data Browser shows the folder tree.
+
+Igor's public data-folder documentation describes a root folder, nested folders, and paths. Glint keeps the tree idea. It does not copy Igor's command language.
+
 ## Persistent IDs
 
 Waves, tables, and rows have persistent IDs. An ID stays the same when the object is renamed, and when a table is sorted. Plots, selection, and files refer to IDs. Names are for people.
 
-A trace refers to a wave, and optionally to a table context. The table context is what lets a trace use that table's row state (hidden, excluded, marker, color) and take part in linked selection.
+A trace refers to a wave, and optionally to a table context. The table context is what lets a trace use that table's row state (hidden, excluded, labeled, marker, color) and take part in linked selection. A trace can also refer to error waves. See [plots](plots.md).
 
 Sorting a table changes the view only. It does not change storage order, row IDs, or the data.
 
 ## Wave
 
-A **wave** is Igor's name for the standard array. Glint uses the same word.
+A **wave** is Igor's name for the standard array. Glint uses the same word. A wave lives in a data folder.
 
 A wave holds:
 
@@ -56,14 +69,19 @@ Each row has state, stored on the table, not copied into every plot:
 - selected
 - hidden
 - excluded
+- labeled
 - marker
 - color
 
-The owner chose JMP's meaning, and the two flags are independent:
+The owner chose JMP's meaning for excluded and hidden, and the two flags are independent:
 
 - **Excluded** removes the row from statistics and calculations.
 - **Hidden** removes the row from plots.
 - A row can be excluded, hidden, both, or neither.
+
+**Labeled** shows a label on the plot for that row. The label text comes from a chosen column. See [plots](plots.md).
+
+Glint keeps excluded rows visible in plots by default, matching the owner's description. Whether a plot can hide excluded rows is a per-plot option, and that option is **TBD**. JMP's own documentation conflicts on this point. The JMP 19.2 row-states page says excluded points are still included in plots. The JMP 19.2 Graph Builder page on hidden and excluded rows says excluded rows are left out of both the calculations and the display. See "Still open" in [DESIGN.md](../DESIGN.md).
 
 Only equal-length waves can form a table. Allowing unequal lengths by padding is **TBD**.
 
@@ -133,7 +151,7 @@ Input paths:
 
 The viewer includes a Data Browser window modeled on Igor's:
 
-- A tree of data folders and waves.
+- A tree of data folders, waves, and tables.
 - An info pane showing type, rows, start, delta, x units, data units, size, modified time, and note.
 - A small preview plot.
 - A filter box.

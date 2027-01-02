@@ -77,6 +77,23 @@ Candidates, neither chosen:
 
 Full TeX, using an installed TeX distribution, is a possible later optional export path. It is not the default, and it is not required to use Glint.
 
+## Export dialog
+
+**Owner decision.** The export dialog is modeled on Igor's Save Graphics File dialog. The owner supplied a screenshot of that dialog. The Glint dialog has:
+
+- Size: same as the window, or a custom width and height. Custom size uses inches, centimetres, or points.
+- Format: PNG, JPEG, PDF, and SVG. TIFF, EPS, and GIF come later. GIF stays lowest priority.
+- Color on or off.
+- Resolution, for raster formats: 1×, 2×, or 4× the screen, matching Igor's "4X Screen" option, or an explicit DPI.
+- File name and path, and an overwrite option.
+- Buttons: Save, Copy to Clipboard, and Show command.
+
+Show command puts the equivalent command into the command line and the history. The owner noted that Igor's "To Cmd Line" shows a command such as `SavePICT/E=-6/B=288`. Glint's command spelling is **TBD**. The command goes through the one action catalog.
+
+Copy to Clipboard copies the plot, as raster and as vector where the platform allows. Which clipboard formats each platform accepts is **TBD**.
+
+The dialog is non-modal where practical.
+
 ## Export files
 
 The owner wants export to many formats. PNG is the default raster format.
@@ -88,7 +105,7 @@ Raster export has a resolution multiplier:
 - 1×, 2×, and 4×.
 - An arbitrary DPI as well.
 
-1× means the plot's physical pixel size. The physical size is the plot size in device pixels, including the display scale. How that size is chosen when the plot is not on screen is **TBD**.
+1× means the plot's physical pixel size. The physical size is the plot size in device pixels, including the display scale. A plot also stores a figure size in inches, centimetres, or points. See [plots](plots.md). How 1× is chosen when the plot is not on screen and the size mode is "follow the window" is **TBD**.
 
 Screen and export must produce the same look: same layout, same ticks, same fonts as far as the formats allow, same trace order, same annotations. Export re-decimates at the target resolution. See [speed](speed.md).
 
